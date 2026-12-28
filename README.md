@@ -10,7 +10,7 @@ The CLI uses the [Hevy Public API](https://developers.hevy.com/docs) with a pers
 
 ## Install and run
 
-`hevy-axi` is one self-contained native binary (macOS and Linux, about 2 MB) with no runtime to install. With Homebrew (macOS and Linux, arm64 and amd64):
+`hevy-axi` is one self-contained native binary (macOS and Linux, about 2 MB) with no runtime to install. Prebuilt releases are available for Apple Silicon macOS and for Linux on arm64 and amd64. To install with Homebrew:
 
 ```bash
 brew install koopycat/tap/hevy-axi

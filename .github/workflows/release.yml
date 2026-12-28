@@ -60,11 +60,10 @@ jobs:
       matrix:
         include:
           # Linux is built on the oldest hosted image so that the binary runs
-          # on older glibc. Both macOS targets build on the arm64 runner.
+          # on older glibc.
           - { os: linux, arch: amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
           - { os: linux, arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: darwin, arch: arm64, runner: macos-latest, target: aarch64-apple-darwin }
-          - { os: darwin, arch: amd64, runner: macos-latest, target: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -95,13 +94,11 @@ jobs:
           cp README.md LICENSE "$package_dir/"
 
           # The binary reports the Cargo.toml version, which is the tag without
-          # a prerelease suffix. This checks every target that can run here.
-          if [[ "$TARGET" != "x86_64-apple-darwin" ]]; then
-            actual_version="$("${package_dir}/${BINARY_NAME}" --version)"
-            if [[ "$actual_version" != "${version%%[-+]*}" ]]; then
-              echo "::error title=Version mismatch::Expected ${version%%[-+]*}, got ${actual_version}"
-              exit 1
-            fi
+          # a prerelease suffix. All targets run natively on their runners.
+          actual_version="$("${package_dir}/${BINARY_NAME}" --version)"
+          if [[ "$actual_version" != "${version%%[-+]*}" ]]; then
+            echo "::error title=Version mismatch::Expected ${version%%[-+]*}, got ${actual_version}"
+            exit 1
           fi
 
           tar -C dist -czf "dist/${archive}.tar.gz" "$archive"
@@ -229,7 +226,6 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           sha() { sha256sum "dist/${BINARY_NAME}_${version}_$1.tar.gz" | awk '{print $1}'; }
           darwin_arm64_sha="$(sha darwin_arm64)"
-          darwin_amd64_sha="$(sha darwin_amd64)"
           linux_arm64_sha="$(sha linux_arm64)"
           linux_amd64_sha="$(sha linux_amd64)"
 
@@ -241,15 +237,9 @@ jobs:
             license "MIT"
 
             on_macos do
-              on_arm do
-                url "https://github.com/koopycat/hevy-connect/releases/download/v${version}/hevy-axi_${version}_darwin_arm64.tar.gz"
-                sha256 "${darwin_arm64_sha}"
-              end
-
-              on_intel do
-                url "https://github.com/koopycat/hevy-connect/releases/download/v${version}/hevy-axi_${version}_darwin_amd64.tar.gz"
-                sha256 "${darwin_amd64_sha}"
-              end
+              depends_on arch: :arm64
+              url "https://github.com/koopycat/hevy-connect/releases/download/v${version}/hevy-axi_${version}_darwin_arm64.tar.gz"
+              sha256 "${darwin_arm64_sha}"
             end
 
             on_linux do

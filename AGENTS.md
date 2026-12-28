@@ -13,7 +13,7 @@ devenv shell -- just check
 
 ## Releases
 
-Bump `version` in `Cargo.toml` (the lockfile follows), merge to `main`, then tag that commit `vX.Y.Z` and push the tag. `release.yml` refuses a tag whose core version differs from `Cargo.toml`, runs `just check`, builds darwin and linux archives for arm64 and amd64, publishes the GitHub release with `checksums.txt`, and writes `Formula/hevy-axi.rb` in `koopycat/homebrew-tap` through the `HOMEBREW_APP_CLIENT_ID` and `HOMEBREW_APP_PRIVATE_KEY` secrets. Use the GitHub App's Client ID, not its numeric App ID. A tag with a prerelease suffix (`v0.2.0-rc.1`) publishes a prerelease and leaves the tap alone. The binary's `--version` output is the bare version and the formula test asserts it.
+Bump `version` in `Cargo.toml` (the lockfile follows), merge to `main`, then tag that commit `vX.Y.Z` and push the tag. `release.yml` refuses a tag whose core version differs from `Cargo.toml`, runs `just check`, builds archives for macOS arm64, Linux arm64, and Linux amd64, publishes the GitHub release with `checksums.txt`, and writes `Formula/hevy-axi.rb` in `koopycat/homebrew-tap` through the `HOMEBREW_APP_CLIENT_ID` and `HOMEBREW_APP_PRIVATE_KEY` secrets. Use the GitHub App's Client ID, not its numeric App ID. A tag with a prerelease suffix (`v0.2.0-rc.1`) publishes a prerelease and leaves the tap alone. The binary's `--version` output is the bare version and the formula test asserts it.
 
 ## Skill
 
