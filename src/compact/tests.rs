@@ -86,6 +86,7 @@ fn every_default_field_is_selectable() {
         Kind::Routine,
         Kind::Exercise,
         Kind::Folder,
+        Kind::Note,
         Kind::Measurement,
         Kind::Event,
         Kind::History,
@@ -107,7 +108,7 @@ fn wire_keys_exist_in_the_committed_openapi_capture() {
     };
     let workout = schema("Workout");
     let routine = schema("Routine");
-    let tables: [(&str, &[Field], &Value); 9] = [
+    let tables: [(&str, &[Field], &Value); 10] = [
         ("workout", &WORKOUT, workout),
         ("workout detail", &WORKOUT_DETAIL, workout),
         ("workout set", &WORKOUT_SET, sets(workout)),
@@ -115,6 +116,7 @@ fn wire_keys_exist_in_the_committed_openapi_capture() {
         ("routine set", &ROUTINE_SET, sets(routine)),
         ("exercise", &EXERCISE, schema("ExerciseTemplate")),
         ("folder", &FOLDER, schema("RoutineFolder")),
+        ("note", &NOTE, schema("PinnedNote")),
         ("measurement", &MEASUREMENT, schema("BodyMeasurement")),
         ("history", &HISTORY, schema("ExerciseHistoryEntry")),
     ];

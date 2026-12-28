@@ -91,6 +91,19 @@ impl OutputOptions {
         render(&value, self.format)
     }
 
+    /// Validate before any side effect. Rendering afterwards cannot turn a
+    /// successful write into a usage error when a response field is absent.
+    pub fn prepare_write(&self, accepts: impl Fn(&str) -> bool) -> Result<WriteOutput<'_>> {
+        if let Some(fields) = &self.fields {
+            for field in fields {
+                if !accepts(field) {
+                    return Err(Error::validation(format!("Unknown field: {field}.")));
+                }
+            }
+        }
+        Ok(WriteOutput(self))
+    }
+
     /// Render a result, applying `--fields` to the whole of it first.
     pub fn render_projected(&self, value: Value) -> Result<String> {
         let value = match &self.fields {
@@ -98,6 +111,18 @@ impl OutputOptions {
             None => value,
         };
         Ok(self.render(value))
+    }
+}
+
+pub struct WriteOutput<'a>(&'a OutputOptions);
+
+impl WriteOutput<'_> {
+    pub fn render(self, value: Value) -> String {
+        let selected = match &self.0.fields {
+            Some(fields) => apply_projection(&value, fields, true),
+            None => value,
+        };
+        self.0.render(selected)
     }
 }
 
@@ -147,7 +172,7 @@ fn field_paths(value: &Value, prefix: &str, paths: &mut BTreeSet<String>) {
     }
 }
 
-fn project_path(value: &Value, segments: &[&str]) -> Value {
+fn project_path(value: &Value, segments: &[&str], fill_missing: bool) -> Value {
     let Some((head, tail)) = segments.split_first() else {
         return value.clone();
     };
@@ -155,16 +180,17 @@ fn project_path(value: &Value, segments: &[&str]) -> Value {
         Value::Array(items) => Value::Array(
             items
                 .iter()
-                .map(|item| project_path(item, segments))
+                .map(|item| project_path(item, segments, fill_missing))
                 .collect(),
         ),
         Value::Object(map) => match map.get(*head) {
+            None if fill_missing => json!({*head:null}),
             None => Value::Null,
             Some(selected) => {
                 let inner = if tail.is_empty() {
                     selected.clone()
                 } else {
-                    project_path(selected, tail)
+                    project_path(selected, tail, fill_missing)
                 };
                 json!({ *head: inner })
             }
@@ -232,15 +258,19 @@ pub fn project_fields(
         );
     }
 
+    Ok(apply_projection(value, fields, false))
+}
+
+fn apply_projection(value: &Value, fields: &[String], fill_missing: bool) -> Value {
     let mut result = match value {
         Value::Array(items) => Value::Array(items.iter().map(|_| json!({})).collect()),
         _ => json!({}),
     };
     for field in fields {
         let segments: Vec<&str> = field.split('.').collect();
-        result = merge_projected(result, project_path(value, &segments));
+        result = merge_projected(result, project_path(value, &segments, fill_missing));
     }
-    Ok(result)
+    result
 }
 
 #[derive(Default)]
@@ -275,13 +305,15 @@ fn truncate_value(value: Value, state: &mut Truncation, keep_all_items: bool) ->
             )
         }
         Value::Object(map) => {
-            // A list result states its own count, so its items are never cut.
+            // Preserve structural arrays, including one group per search query.
+            let is_search = map.get("scanned").is_some_and(Value::is_number)
+                && map.get("queries").is_some_and(Value::is_array);
             let is_list = map.get("resultCount").is_some_and(Value::is_number)
                 && map.get("results").is_some_and(Value::is_array);
             Value::Object(
                 map.into_iter()
                     .map(|(key, entry)| {
-                        let keep = is_list && key == "results";
+                        let keep = (is_list && key == "results") || (key == "queries" && is_search);
                         (key, truncate_value(entry, state, keep))
                     })
                     .collect(),

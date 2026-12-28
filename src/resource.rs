@@ -17,6 +17,10 @@ pub enum Action {
     Info,
     Create,
     Update,
+    Delete,
+    Image,
+    Search,
+    Export,
 }
 
 impl Action {
@@ -29,13 +33,20 @@ impl Action {
             Self::History => "history",
             Self::Info => "info",
             Self::Create => "create",
+            Self::Delete => "delete",
+            Self::Image => "image",
+            Self::Export => "export",
+            Self::Search => "search",
             Self::Update => "update",
         }
     }
 
     /// Whether the action takes the record's identifier as its one positional.
     pub fn takes_id(self) -> bool {
-        matches!(self, Self::View | Self::History | Self::Update)
+        matches!(
+            self,
+            Self::View | Self::History | Self::Update | Self::Delete | Self::Image
+        )
     }
 }
 
@@ -59,7 +70,7 @@ pub struct Spec {
 
 use Action::{Count, Create, Events, History, Info, List, Update, View};
 
-pub const RESOURCES: [Spec; 6] = [
+pub const RESOURCES: [Spec; 7] = [
     Spec {
         name: "user",
         path: "/v1/user/info",
@@ -82,7 +93,16 @@ pub const RESOURCES: [Spec; 6] = [
         legacy_array_key: None,
         max_page_size: 10,
         default_page_size: None,
-        actions: &[List, Count, Events, View, Create, Update],
+        actions: &[
+            List,
+            Count,
+            Events,
+            View,
+            Create,
+            Update,
+            Action::Image,
+            Action::Export,
+        ],
     },
     Spec {
         name: "routine",
@@ -94,7 +114,7 @@ pub const RESOURCES: [Spec; 6] = [
         legacy_array_key: None,
         max_page_size: 10,
         default_page_size: None,
-        actions: &[List, View, Create, Update],
+        actions: &[List, View, Create, Update, Action::Export],
     },
     Spec {
         name: "exercise",
@@ -106,7 +126,7 @@ pub const RESOURCES: [Spec; 6] = [
         legacy_array_key: None,
         max_page_size: 100,
         default_page_size: Some(10),
-        actions: &[List, View, History, Create],
+        actions: &[List, View, History, Create, Action::Search],
     },
     Spec {
         name: "folder",
@@ -121,6 +141,18 @@ pub const RESOURCES: [Spec; 6] = [
         actions: &[List, View, Create],
     },
     Spec {
+        name: "note",
+        path: "/v1/pinned_notes",
+        kind: Some(Kind::Note),
+        id_label: "Note ID",
+        view_key: None,
+        array_key: "pinned_notes",
+        legacy_array_key: None,
+        max_page_size: 100,
+        default_page_size: Some(10),
+        actions: &[List, Create, Update, Action::Delete],
+    },
+    Spec {
         name: "measurement",
         path: "/v1/body_measurements",
         kind: Some(Kind::Measurement),
@@ -130,7 +162,7 @@ pub const RESOURCES: [Spec; 6] = [
         legacy_array_key: None,
         max_page_size: 10,
         default_page_size: None,
-        actions: &[List, View, Create, Update],
+        actions: &[List, View, Create, Update, Action::Image],
     },
 ];
 
@@ -156,6 +188,15 @@ impl Spec {
             return Ok(validate_date(id)?.to_owned());
         }
         encode_identifier(id, self.id_label)
+    }
+
+    pub fn image_path(&self, id: &str) -> Result<String> {
+        let suffix = if self.is_measurement() {
+            "image"
+        } else {
+            "images"
+        };
+        Ok(format!("{}/{suffix}", self.record_path(id)?))
     }
 
     /// The endpoint of one record.

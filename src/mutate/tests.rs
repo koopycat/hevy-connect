@@ -215,3 +215,25 @@ fn a_created_exercise_id_is_read_from_every_observed_response_shape() {
         assert_eq!(id(unusable.clone()), None, "{unusable}");
     }
 }
+
+#[test]
+fn note_and_picture_rules_follow_the_contract() {
+    use crate::spec::schema;
+    assert_eq!(
+        schema("BodyMeasurement")["properties"]["picture_url"]["readOnly"],
+        true
+    );
+    for (name, required) in [
+        (
+            "PostPinnedNoteRequestBody",
+            json!(["exercise_template_id", "content"]),
+        ),
+        ("PutPinnedNoteRequestBody", json!(["content"])),
+    ] {
+        let note = &schema(name)["properties"]["pinned_note"];
+        assert_eq!(note["required"], required);
+        let content = &note["properties"]["content"];
+        assert_eq!(content["minLength"], 1);
+        assert_eq!(content["maxLength"], 10000);
+    }
+}

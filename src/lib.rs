@@ -6,6 +6,7 @@ mod client;
 mod compact;
 mod config;
 mod error;
+mod export;
 mod fsutil;
 mod help;
 mod input;
@@ -15,8 +16,8 @@ mod output;
 mod read;
 mod resource;
 mod setup;
-#[cfg(test)]
 mod spec;
+mod stats;
 mod time;
 mod wire;
 

@@ -1,9 +1,7 @@
-//! Mutations: `create` and `update` for every writable resource.
+//! Confirmed writes and offline previews for JSON, images and note deletion.
 //!
-//! Safety contract: nothing is sent without `--confirm`; `--dry-run` validates
-//! and previews entirely offline; POST and PUT are never retried; a
-//! measurement update reads the current record and sends a complete merged
-//! replacement, so it can never silently erase a field.
+//! Only `--confirm` sends requests. Writes are never retried. Measurement
+//! updates merge the patch with the current record before replacement.
 
 use serde_json::{Map, Value, json};
 
@@ -43,7 +41,7 @@ const MEASUREMENT_FIELDS: [&str; 17] = [
 ];
 
 /// Envelope, label, create requirements, additional update requirements.
-/// Only workout's create fields are required by Hevy's spec; all other fields
+/// Workout and pinned note creation have required fields. Other requirements
 /// are CLI policy. Hevy does not document workout/routine PUT replacement behavior.
 type BodyShape = (
     &'static str,
@@ -54,6 +52,7 @@ type BodyShape = (
 
 fn body_shape(spec: &Spec) -> Option<BodyShape> {
     match spec.name {
+        "note" => Some(("pinned_note", "Pinned note", &["content"], &[])),
         "workout" => Some((
             "workout",
             "Workout",
@@ -131,6 +130,32 @@ fn wrapped_body(
     // omit or send a malformed value that could change a private workout.
     if update && key == "workout" && !inner["is_private"].is_boolean() {
         return Err(Error::validation("Workout is_private must be a boolean."));
+    }
+    if key == "pinned_note" {
+        if !inner["content"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 10000)
+        {
+            return Err(Error::validation(
+                "Note content must be a nonblank string of at most 10000 characters.",
+            ));
+        }
+        if !update
+            && inner
+                .get("exercise_template_id")
+                .and_then(Value::as_str)
+                .is_none_or(|s| s.trim().is_empty())
+        {
+            return Err(Error::validation(
+                "A pinned note requires exercise_template_id.",
+            ));
+        }
+        let expected_fields = if update { 1 } else { 2 };
+        if inner.len() != expected_fields {
+            return Err(Error::validation(
+                "Unexpected pinned note fields. Updates accept only content.",
+            ));
+        }
     }
     Ok(json!({ key: inner }))
 }
@@ -223,6 +248,94 @@ struct Submission {
     input: Map<String, Value>,
 }
 
+fn dry_run(parsed: &Parsed) -> Result<bool> {
+    let (dry_run, confirm) = (parsed.switch("dry-run"), parsed.switch("confirm"));
+    if !dry_run && !confirm {
+        return Err(Error::validation(
+            "This mutation requires --confirm, or use --dry-run.",
+        ));
+    }
+    if dry_run && confirm {
+        return Err(Error::validation(
+            "--dry-run cannot be combined with --confirm.",
+        ));
+    }
+    Ok(dry_run)
+}
+
+/// Metadata is known before sending. Only documented response fields can
+/// be selected individually. Selecting result itself accepts any wire shape.
+fn prepare_output<'a>(
+    options: &'a OutputOptions,
+    out: &[(&str, Value)],
+    extra: &[&str],
+    method: &str,
+    path: &str,
+) -> Result<crate::output::WriteOutput<'a>> {
+    options.prepare_write(|field| {
+        field == "result"
+            || out.iter().any(|(name, _)| *name == field)
+            || extra.contains(&field)
+            || field
+                .strip_prefix("result.")
+                .is_some_and(|nested| crate::spec::has_result_field(method, path, nested))
+    })
+}
+
+pub fn delete(
+    env: &Environment,
+    parsed: &Parsed,
+    path: &str,
+    options: &OutputOptions,
+) -> Result<String> {
+    let preview = dry_run(parsed)?;
+    let mut out = outcome(preview, "DELETE", path, true);
+    if preview {
+        return options.render_projected(to_object(out));
+    }
+    let output = prepare_output(options, &out, &[], "DELETE", path)?;
+    let result = Client::configured(env)?.delete(path)?;
+    out.push(("result", result));
+    Ok(output.render(to_object(out)))
+}
+
+pub fn image(
+    env: &Environment,
+    parsed: &Parsed,
+    spec: &Spec,
+    path: &str,
+    options: &OutputOptions,
+) -> Result<String> {
+    let preview = dry_run(parsed)?;
+    let source = parsed
+        .value("file")
+        .ok_or_else(|| Error::validation("--file <path|-> is required."))?;
+    let (bytes, mime) = crate::input::read_image(source, &env.cwd)?;
+    let replace = spec.is_measurement();
+    let method = if replace { "PUT" } else { "POST" };
+    let mut out = outcome(preview, method, path, replace);
+    out.extend([
+        ("contentType", mime.into()),
+        ("bytes", bytes.len().into()),
+        (
+            "semantics",
+            if replace {
+                "replace_picture"
+            } else {
+                "append_image"
+            }
+            .into(),
+        ),
+    ]);
+    if preview {
+        return options.render_projected(to_object(out));
+    }
+    let output = prepare_output(options, &out, &[], method, path)?;
+    let result = Client::configured(env)?.image(path, replace, &bytes, mime)?;
+    out.push(("result", result));
+    Ok(output.render(to_object(out)))
+}
+
 impl Submission {
     fn read(env: &Environment, parsed: &Parsed) -> Result<Self> {
         let file = parsed
@@ -231,17 +344,7 @@ impl Submission {
                 Error::validation("--file <path|-> is required. Inline JSON is not accepted.")
             })?
             .to_owned();
-        let (dry_run, confirm) = (parsed.switch("dry-run"), parsed.switch("confirm"));
-        if !dry_run && !confirm {
-            return Err(Error::validation(
-                "This mutation requires --confirm, or use --dry-run.",
-            ));
-        }
-        if dry_run && confirm {
-            return Err(Error::validation(
-                "--dry-run cannot be combined with --confirm.",
-            ));
-        }
+        let dry_run = dry_run(parsed)?;
         let input = read_json_object(&file, &env.cwd)?;
         Ok(Self {
             file,
@@ -258,24 +361,28 @@ impl Submission {
             shell_argument(&self.file)
         )])
     }
-
-    /// The fields every preview (dry run) or result starts with.
-    fn outcome(&self, method: &str, path: &str, idempotent: bool) -> Vec<(&'static str, Value)> {
-        let mut outcome = vec![
-            if self.dry_run {
-                ("dryRun", true.into())
-            } else {
-                ("status", "success".into())
-            },
-            ("method", method.into()),
-            ("path", path.into()),
-            ("idempotent", idempotent.into()),
-        ];
-        if !self.dry_run {
-            outcome.push(("retried", false.into()));
-        }
-        outcome
+}
+/// The fields every preview (dry run) or result starts with.
+fn outcome(
+    dry_run: bool,
+    method: &str,
+    path: &str,
+    idempotent: bool,
+) -> Vec<(&'static str, Value)> {
+    let mut outcome = vec![
+        if dry_run {
+            ("dryRun", true.into())
+        } else {
+            ("status", "success".into())
+        },
+        ("method", method.into()),
+        ("path", path.into()),
+        ("idempotent", idempotent.into()),
+    ];
+    if !dry_run {
+        outcome.push(("retried", false.into()));
     }
+    outcome
 }
 
 fn to_object(fields: Vec<(&str, Value)>) -> Value {
@@ -285,7 +392,9 @@ fn to_object(fields: Vec<(&str, Value)>) -> Value {
 /// Mutation metadata shared by previews and results. `full_replacement`
 /// describes the CLI's required input, not a guarantee about Hevy's PUT behavior.
 fn semantics(spec: &Spec, update: bool) -> Vec<(&'static str, Value)> {
-    if update {
+    if update && spec.name == "note" {
+        vec![("semantics", "replace_content".into())]
+    } else if update {
         vec![("semantics", "full_replacement".into())]
     } else if spec.name == "folder" {
         vec![
@@ -310,7 +419,8 @@ pub fn run(
     let submission = Submission::read(env, parsed)?;
     let body = prepare_body(spec, submission.input.clone(), update)?;
     let creates_exercise = spec.name == "exercise" && !update;
-    let mut out = submission.outcome(if update { "PUT" } else { "POST" }, path, update);
+    let method = if update { "PUT" } else { "POST" };
+    let mut out = outcome(submission.dry_run, method, path, update);
     out.extend(semantics(spec, update));
 
     if submission.dry_run {
@@ -334,6 +444,19 @@ pub fn run(
         return Ok(options.render(to_object(out)));
     }
 
+    let extra: &[&str] = if creates_exercise {
+        &[
+            "id",
+            "help",
+            "duplicateCheck",
+            "duplicateCheck.performed",
+            "duplicateCheck.matchesFound",
+            "duplicateCheck.overridden",
+        ]
+    } else {
+        &[]
+    };
+    let output = prepare_output(options, &out, extra, method, path)?;
     let client = Client::configured(env)?;
     if creates_exercise {
         let allow_duplicate = parsed.switch("allow-duplicate");
@@ -355,7 +478,7 @@ pub fn run(
         out.push(("help", json!([next])));
     }
     out.push(("result", response));
-    options.render_projected(to_object(out))
+    Ok(output.render(to_object(out)))
 }
 
 /// The new template's ID as a string, or `None` if the response holds no
@@ -477,7 +600,7 @@ pub fn update_measurement(
     let path = format!("{}/{date}", spec.path);
     let patch_fields: Vec<&str> = patch.keys().map(String::as_str).collect();
 
-    let mut out = submission.outcome("PUT", &path, true);
+    let mut out = outcome(submission.dry_run, "PUT", &path, true);
     out.extend([
         ("strategy", "merge_with_current".into()),
         (
@@ -498,13 +621,22 @@ pub fn update_measurement(
         return Ok(options.render(to_object(out)));
     }
 
+    let output = prepare_output(
+        options,
+        &out,
+        &["changedFields", "readBeforeWrite"],
+        "PUT",
+        &path,
+    )?;
     let client = Client::configured(env)?;
     let response = client.get(&path, &[])?;
     let current = object(&response, "body measurement")?;
     let unknown: Vec<&str> = current
         .keys()
         .map(String::as_str)
-        .filter(|field| *field != "date" && !MEASUREMENT_FIELDS.contains(field))
+        .filter(|field| {
+            !matches!(*field, "date" | "picture_url") && !MEASUREMENT_FIELDS.contains(field)
+        })
         .collect();
     if !unknown.is_empty() {
         let plural = if unknown.len() == 1 { "" } else { "s" };
@@ -549,7 +681,7 @@ pub fn update_measurement(
         ("readBeforeWrite", true.into()),
         ("result", response),
     ]);
-    options.render_projected(to_object(out))
+    Ok(output.render(to_object(out)))
 }
 
 #[cfg(test)]

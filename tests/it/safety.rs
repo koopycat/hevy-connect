@@ -920,7 +920,7 @@ fn measurement_server(current: Value) -> Mock {
 #[test]
 fn a_measurement_patch_is_merged_into_the_current_record_before_one_full_put() {
     let mock = measurement_server(
-        json!({ "date": "2024-08-14", "weight_kg": 80.5, "waist": 82, "hips": null }),
+        json!({ "date": "2024-08-14", "weight_kg": 80.5, "waist": 82, "hips": null, "picture_url": "https://example.org/picture" }),
     );
     let cli = Cli::against(&mock);
     let patch = r#"{"weight_kg":81,"waist":null,"neck_cm":38}"#;

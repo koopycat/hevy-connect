@@ -48,7 +48,7 @@ impl ListSpec {
             extra_query: Vec::new(),
             continuation: Vec::new(),
             counts_total: spec.name == "workout",
-            has_view: true,
+            has_view: spec.actions.contains(&crate::resource::Action::View),
         }
     }
 }
@@ -135,73 +135,15 @@ pub fn list(
 ) -> Result<Value> {
     let paging = Paging::from_args(parsed, spec)?;
     let client = Client::configured(env)?;
-    let start_page = if paging.all { 1 } else { paging.page };
-    let mut current = start_page;
-    let mut fetched_pages = 0;
-    let mut seen = 0;
-    let mut items: Vec<Value> = Vec::new();
-
-    // The loop ends with the page count Hevy reported and how the last page
-    // was split by the limit: items returned, and items left out.
-    let (page_count, accepted_from_page, omitted_from_page) = loop {
-        if fetched_pages >= MAX_AUTO_PAGES {
-            return Err(Error::validation(format!(
-                "Automatic pagination exceeds the safety cap of {MAX_AUTO_PAGES} pages."
-            )));
-        }
-        let mut query = vec![
-            ("page", current.to_string()),
-            ("pageSize", paging.page_size.to_string()),
-        ];
-        query.extend(
-            spec.extra_query
-                .iter()
-                .map(|(name, value)| (*name, value.clone())),
-        );
-        let response = client.get(spec.path, &query)?;
-        let wire = object(&response, &format!("{} list response", spec.resource))?;
-
-        let (wire_page, wire_count) = (
-            safe_integer(wire.get("page")),
-            safe_integer(wire.get("page_count")),
-        );
-        let empty_page = wire_page == Some(1) && wire_count == Some(0);
-        let page_count = match (wire_page, wire_count) {
-            (Some(page), Some(count)) if page == current && (empty_page || count >= page) => count,
-            _ => return Err(pagination_error()),
-        };
-        let page_items = page_items(wire, spec)?;
-        if empty_page && !page_items.is_empty() {
-            return Err(pagination_error());
-        }
-
-        // Record what a limit leaves out of this page, so that `hasMore` and the
-        // continuation command never silently skip items.
-        let room = paging
-            .limit
-            .map_or(page_items.len(), |limit| limit.saturating_sub(items.len()));
-        let accepted = page_items.len().min(room);
-        if items.len() + accepted > MAX_AUTO_ITEMS {
-            return Err(Error::validation(format!(
-                "Automatic pagination exceeds the safety cap of {MAX_AUTO_ITEMS} items."
-            )));
-        }
-        seen += page_items.len();
-        let omitted = page_items.len() - accepted;
-        items.extend(page_items.into_iter().take(accepted));
-        fetched_pages += 1;
-
-        if !paging.all
-            || current >= page_count
-            || paging.limit.is_some_and(|limit| items.len() >= limit)
-        {
-            break (page_count, accepted, omitted);
-        }
-        // Progress by the requested page, independently of potentially clamped or
-        // stale response metadata. The page and item caps remain the final guard.
-        current += 1;
-    };
-
+    let Pages {
+        items,
+        start_page,
+        current,
+        page_count,
+        accepted_from_page,
+        omitted_from_page,
+        seen,
+    } = fetch(&client, spec, &paging)?;
     let has_more = current < page_count || omitted_from_page > 0;
     // A limit that ends inside a page resumes at that same page, whose first
     // `skip` items were already returned.
@@ -270,4 +212,195 @@ pub fn list(
     };
     output.insert("help".into(), json!(help));
     Ok(Value::Object(output))
+}
+
+struct Pages {
+    items: Vec<Value>,
+    start_page: u64,
+    current: u64,
+    page_count: u64,
+    accepted_from_page: usize,
+    omitted_from_page: usize,
+    seen: usize,
+}
+
+fn fetch(client: &Client, spec: &ListSpec, paging: &Paging) -> Result<Pages> {
+    let start_page = if paging.all { 1 } else { paging.page };
+    let mut current = start_page;
+    let mut fetched_pages = 0;
+    let mut seen = 0;
+    let mut items: Vec<Value> = Vec::new();
+
+    // The loop ends with the page count Hevy reported and how the last page
+    // was split by the limit: items returned, and items left out.
+    let (page_count, accepted_from_page, omitted_from_page) = loop {
+        if fetched_pages >= MAX_AUTO_PAGES {
+            return Err(Error::validation(format!(
+                "Automatic pagination exceeds the safety cap of {MAX_AUTO_PAGES} pages."
+            )));
+        }
+        let mut query = vec![
+            ("page", current.to_string()),
+            ("pageSize", paging.page_size.to_string()),
+        ];
+        query.extend(
+            spec.extra_query
+                .iter()
+                .map(|(name, value)| (*name, value.clone())),
+        );
+        let response = client.get(spec.path, &query)?;
+        let wire = object(&response, &format!("{} list response", spec.resource))?;
+
+        let (wire_page, wire_count) = (
+            safe_integer(wire.get("page")),
+            safe_integer(wire.get("page_count")),
+        );
+        let empty_page = wire_page == Some(1) && wire_count == Some(0);
+        let page_count = match (wire_page, wire_count) {
+            (Some(page), Some(count)) if page == current && (empty_page || count >= page) => count,
+            _ => return Err(pagination_error()),
+        };
+        let page_items = page_items(wire, spec)?;
+        if empty_page && !page_items.is_empty() {
+            return Err(pagination_error());
+        }
+
+        // Record what a limit leaves out of this page, so that `hasMore` and the
+        // continuation command never silently skip items.
+        let room = paging
+            .limit
+            .map_or(page_items.len(), |limit| limit.saturating_sub(items.len()));
+        let accepted = page_items.len().min(room);
+        if items.len() + accepted > MAX_AUTO_ITEMS {
+            return Err(Error::validation(format!(
+                "Automatic pagination exceeds the safety cap of {MAX_AUTO_ITEMS} items."
+            )));
+        }
+        seen += page_items.len();
+        let omitted = page_items.len() - accepted;
+        items.extend(page_items.into_iter().take(accepted));
+        fetched_pages += 1;
+
+        if !paging.all
+            || current >= page_count
+            || paging.limit.is_some_and(|limit| items.len() >= limit)
+        {
+            break (page_count, accepted, omitted);
+        }
+        // Progress by the requested page, independently of potentially clamped or
+        // stale response metadata. The page and item caps remain the final guard.
+        current += 1;
+    };
+
+    Ok(Pages {
+        items,
+        start_page,
+        current,
+        page_count,
+        accepted_from_page,
+        omitted_from_page,
+        seen,
+    })
+}
+
+fn normalized(text: &str) -> String {
+    text.split(|ch: char| !ch.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// Prefer exact and contiguous matches, then unordered word fragments and subsequences.
+fn rank(title: &str, query: &str) -> Option<u8> {
+    if title == query {
+        Some(0)
+    } else if title.starts_with(query) {
+        Some(1)
+    } else if title.contains(query) {
+        Some(2)
+    } else if query.split_whitespace().all(|word| title.contains(word)) {
+        Some(3)
+    } else {
+        let mut chars = title.chars();
+        query
+            .chars()
+            .filter(|c| *c != ' ')
+            .all(|q| chars.any(|c| c == q))
+            .then_some(4)
+    }
+}
+
+pub fn search(
+    env: &Environment,
+    parsed: &Parsed,
+    spec: &Spec,
+    options: &OutputOptions,
+) -> Result<String> {
+    let queries = &parsed.positionals;
+    if queries.is_empty() || queries.iter().any(|q| normalized(q).is_empty()) {
+        return Err(Error::validation(
+            "Usage: hevy-axi exercise search <query>... [flags]",
+        ));
+    }
+    let limit = parsed.positive_integer("limit")?.unwrap_or(10);
+    if limit > MAX_AUTO_ITEMS as u64 {
+        return Err(Error::validation(format!(
+            "--limit must not exceed {MAX_AUTO_ITEMS}."
+        )));
+    }
+    let items = all(&Client::configured(env)?, spec)?;
+    let titles = items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| item["title"].as_str().map(|title| (i, normalized(title))))
+        .collect::<Vec<_>>();
+    let mut groups = Vec::new();
+    let mut returned = 0;
+    for query in queries {
+        let wanted = normalized(query);
+        let mut matches = titles
+            .iter()
+            .filter_map(|(i, title)| {
+                rank(title, &wanted).map(|score| (score, title.len(), title, *i))
+            })
+            .collect::<Vec<_>>();
+        matches.sort_unstable();
+        let total = matches.len();
+        returned += total.min(limit as usize);
+        if returned > MAX_AUTO_ITEMS {
+            return Err(Error::validation(
+                "Too many search results. Reduce --limit or use fewer queries.",
+            ));
+        }
+        let rows = matches
+            .into_iter()
+            .take(limit as usize)
+            .map(|(_, _, _, i)| items[i].clone())
+            .collect::<Vec<_>>();
+        let results = if options.full {
+            Value::Array(rows)
+        } else {
+            Kind::Exercise.rows(&rows, options.fields.as_deref())?
+        };
+        groups.push(json!({
+            "query": query,
+            "totalCount": total,
+            "resultCount": total.min(limit as usize),
+            "empty": total == 0,
+            "hasMore": total > limit as usize,
+            "results": results
+        }));
+    }
+    Ok(options.render(json!({"scanned": items.len(), "queries": groups})))
+}
+
+pub fn all(client: &Client, spec: &Spec) -> Result<Vec<Value>> {
+    let paging = Paging {
+        page: 1,
+        page_size: spec.max_page_size,
+        all: true,
+        limit: None,
+    };
+    Ok(fetch(client, &ListSpec::of(spec), &paging)?.items)
 }

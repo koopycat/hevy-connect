@@ -1,0 +1,7 @@
+{
+  "exercise_history": [
+    { "workout_id": "w1", "workout_title": "Push", "workout_start_time": "2026-09-07T10:00:00Z", "workout_end_time": "2026-09-07T11:00:00Z", "exercise_template_id": "TPL-A", "weight_kg": 40, "reps": 10, "distance_meters": null, "duration_seconds": null, "rpe": null, "custom_metric": null, "set_type": "warmup" },
+    { "workout_id": "w1", "workout_title": "Push", "workout_start_time": "2026-09-07T10:00:00Z", "workout_end_time": "2026-09-07T11:00:00Z", "exercise_template_id": "TPL-A", "weight_kg": 100, "reps": 5, "distance_meters": null, "duration_seconds": null, "rpe": 8, "custom_metric": null, "set_type": "normal" },
+    { "workout_id": "w2", "workout_title": "Push", "workout_start_time": "2026-09-14T10:00:00Z", "workout_end_time": "2026-09-14T10:45:00Z", "exercise_template_id": "TPL-A", "weight_kg": 105, "reps": 1, "distance_meters": null, "duration_seconds": null, "rpe": 10, "custom_metric": null, "set_type": "normal" }
+  ]
+}

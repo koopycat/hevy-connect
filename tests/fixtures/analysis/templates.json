@@ -1,0 +1,13 @@
+{
+  "page": 1,
+  "pageCount": 1,
+  "resultCount": 3,
+  "empty": false,
+  "hasMore": false,
+  "results": [
+    { "id": "TPL-A", "primaryMuscle": "chest" },
+    { "id": "TPL-B", "primaryMuscle": "lats" },
+    { "id": "TPL-C", "primaryMuscle": "abdominals" }
+  ],
+  "totalCount": 3
+}

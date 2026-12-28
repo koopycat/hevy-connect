@@ -59,3 +59,43 @@ fn invalid_utf8_is_refused_rather_than_replaced() {
         "The mutation input must be valid UTF-8."
     );
 }
+
+#[test]
+fn raw_images_follow_the_documented_media_types_and_file_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file");
+    let formats: [(&str, &[u8]); 3] = [
+        ("image/jpeg", b"\xff\xd8\xff"),
+        ("image/png", b"\x89PNG\r\n\x1a\n"),
+        ("image/webp", b"RIFF1234WEBP"),
+    ];
+    for (endpoint, method) in [
+        ("/v1/workouts/{workoutId}/images", "post"),
+        ("/v1/body_measurements/{date}/image", "put"),
+    ] {
+        let media = crate::spec::doc()["paths"][endpoint][method]["requestBody"]["content"]
+            .as_object()
+            .unwrap();
+        assert_eq!(media.len(), formats.len());
+        for (mime, bytes) in formats {
+            assert_eq!(media[mime]["schema"]["format"], "binary");
+            fs::write(&path, bytes).unwrap();
+            assert_eq!(
+                read_image("file", dir.path()).unwrap(),
+                (bytes.to_vec(), mime)
+            );
+        }
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(10 * 1024 * 1024 + 1)
+        .unwrap();
+    assert!(
+        read_image("file", dir.path())
+            .unwrap_err()
+            .message
+            .contains("must not exceed")
+    );
+}

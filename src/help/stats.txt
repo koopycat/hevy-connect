@@ -1,0 +1,30 @@
+Usage: hevy-axi stats <mode> [flags]
+
+Modes:
+  rows       All sets, including warm-ups, in chronological order
+  sessions   Top set and progress per exercise and workout
+  summary    Heaviest set, max reps, estimated 1RM and dates per exercise
+  weekly     Workouts, minutes, working sets, reps and kg × reps per ISO week
+  muscles    Working sets and volume by ISO week and primary muscle only
+
+By default scans all workout pages live (500 pages / 5000 items maximum).
+Muscles also reads exercise templates. No storage or writes.
+  --file <path|->       Offline --full --json workout list, view, events or history
+  --templates <path|->  Exercise list JSON with id and primaryMuscle (offline muscles)
+  --template <id>       Filter to one exercise template
+  --since YYYY-MM-DD    First local calendar day (inclusive)
+  --until YYYY-MM-DD    Last local calendar day (inclusive)
+  --limit <n>           Keep the first n result rows after aggregation
+  --fields <paths>      Pick result columns, e.g. week,volumeKg
+  --json                JSON instead of TOON (also --format json or toon)
+  --full                Keep complete strings, incompatible with --fields
+
+Warm-ups count toward weekly workout time only. Epley estimates use positive
+loads and 1–12 reps. One rep uses the actual load. Set TZ to change local dates.
+Offline reports cover only the supplied data. Use complete exports for records.
+
+Examples:
+  hevy-axi stats weekly --since 2026-01-01
+  hevy-axi stats summary --fields exerciseTitle,heaviestSet,bestE1rmKg
+  hevy-axi stats sessions --template <id> --json
+  hevy-axi exercise history <id> --full --json | hevy-axi stats summary --file -

@@ -1,6 +1,7 @@
 Usage: hevy-axi exercise <action> [arguments] [flags]
 
 Actions:
+  search <query>...   Rank live titles for each query (default 10 per query, --limit to change)
   list                List exercise templates (page size 10, or 100 with --all)
   view <id>           View one exercise template
   history <id>        Show exercise set history (default output capped at 50)
@@ -16,7 +17,13 @@ Actions:
 {{MUTATION}}
 
 Examples:
+  hevy-axi exercise search "Incline Press" "Cable Row" --limit 5
   hevy-axi exercise list --page-size 100
   hevy-axi exercise view <id>
   hevy-axi exercise history <id> --start 2024-01-01T00:00:00Z
   hevy-axi exercise create --file exercise.json --confirm
+
+For progress, search for the template ID and use stats sessions --template <id>.
+Use stats summary for records. Use --full --json for complete history.
+Custom exercise JSON needs title, exercise_type, equipment_category,
+muscle_group and other_muscles (array). Verify the returned id with view.

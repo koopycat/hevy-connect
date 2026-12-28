@@ -13,3 +13,5 @@ Examples:
   hevy-axi folder list
   hevy-axi folder view 42
   hevy-axi folder create --file folder.json --dry-run
+
+Create with {"title":"Example"}. Use folder_id in routine create.

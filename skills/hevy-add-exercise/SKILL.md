@@ -14,7 +14,7 @@ description: >-
 Erstelle einen auffindbaren, gerätespezifischen Übungseintrag im Hevy-Konto.
 Ein Gerät wird als **eigene Übung** mit einer vorhandenen Gerätekategorie
 abgebildet. Die öffentliche API bietet keine Geräteverwaltung und keine
-Übungsbearbeitung, Löschung oder Bild-Uploads.
+Bearbeitung, Löschung oder Bild-Uploads für Übungsvorlagen.
 
 Voraussetzung sind die native `hevy-axi`-CLI, Hevy Pro und konfigurierte
 API-Credentials. Dieser Skill fügt keine Runtime-Abhängigkeiten zur CLI hinzu.
@@ -75,6 +75,11 @@ Contract in [docs/hevy-openapi.json](../../docs/hevy-openapi.json) ab.
   Workout-Sätze und sind zum Anlegen dieser Übung nicht erforderlich.
 
 ## 4. Vorhandene Einträge prüfen
+
+Suche zuerst mit `hevy-axi exercise search "Modellname" "Alternativname" --json`.
+Ersetze die Platzhalter durch passende Suchbegriffe. Prüfe jede Treffergruppe
+unter `queries`. Für weitere Treffer erhöhe `--limit`. Die Suche ordnet auch
+ungefähre Treffer ein. Prüfe vor dem Erstellen weiterhin die vollständige Liste.
 
 Erstelle ein privates temporäres Verzeichnis außerhalb des Repos, zum Beispiel
 mit `mktemp -d`, und halte seinen Pfad für die folgenden Tool-Aufrufe fest.

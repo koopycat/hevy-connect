@@ -5,11 +5,24 @@ Usage:
 
 Commands:
   user         info
-  workout      list, count, events, view, create, update
-  routine      list, view, create, update
-  exercise     list, view, history, create
+  workout      list, count, events, view, create, update, image, export
+  routine      list, view, create, update, export
+  stats        rows, sessions, summary, weekly, muscles
+  exercise     list, view, history, create, search
   folder       list, view, create
-  measurement  list, view, create, update
+  measurement  list, view, create, update, image
+  note         list, create, update, delete
   setup        status, key, remove-key
+
+Common tasks:
+  Recent workouts     hevy-axi workout list --limit 3
+  Resolve IDs         hevy-axi exercise search "Incline Press" "Cable Row"
+  Personal records    hevy-axi stats summary --limit 10
+  Training volume     hevy-axi stats weekly --since YYYY-MM-DD
+  Prepare an edit     hevy-axi routine export <id> --notes <existing-text>
+
+Check units with user info. Keep credentials and health data private. For API
+changes, preview with --dry-run --full, confirm once and read back. If a
+request times out, check Hevy before retrying. Export never writes to Hevy.
 
 Run "hevy-axi <command> --help" for every action, flag, and example.

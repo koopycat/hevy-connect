@@ -1,0 +1,22 @@
+{
+  "routine": {
+    "id": "r9",
+    "title": "Lower A",
+    "folder_id": 7,
+    "updated_at": "2026-09-01T08:00:00Z",
+    "created_at": "2026-09-01T08:00:00Z",
+    "exercises": [
+      {
+        "index": 0,
+        "title": "Squat (Barbell)",
+        "rest_seconds": 180,
+        "notes": "Brace",
+        "exercise_template_id": "TPL-D",
+        "superset_id": null,
+        "sets": [
+          { "index": 0, "type": "normal", "weight_kg": 120, "reps": null, "distance_meters": null, "duration_seconds": null, "custom_metric": null, "rep_range": { "start": 4, "end": 6 } }
+        ]
+      }
+    ]
+  }
+}

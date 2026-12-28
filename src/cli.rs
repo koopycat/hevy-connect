@@ -74,6 +74,10 @@ fn dispatch(argv: &[String], env: &Environment, exe: &Path) -> Result<String> {
     }
 
     match command.as_str() {
+        "stats" => {
+            let (mode, rest) = require_action(args, "stats")?;
+            crate::stats::run(env, mode, rest)
+        }
         "setup" => setup_command(env, args),
         name => match resource::find(name) {
             Some(spec) => resource_command(env, spec, args),
@@ -109,13 +113,19 @@ fn resource_command(env: &Environment, spec: &Spec, args: &[String]) -> Result<S
         Error::validation(format!("Unknown {} action: {action_name}.", spec.name))
     })?;
 
-    let mutating = matches!(action, Action::Create | Action::Update);
+    let mutating = matches!(action, Action::Create | Action::Update | Action::Image);
     let duplicate_flag: &[&str] = if spec.name == "exercise" && action == Action::Create {
         &["allow-duplicate"]
     } else {
         &[]
     };
     let allowed: Vec<&[&str]> = match action {
+        Action::List if spec.kind == Some(Kind::Note) => vec![OUTPUT, PAGINATION, &["exercise"]],
+        Action::Delete => vec![OUTPUT, &["confirm", "dry-run"]],
+        Action::Image => vec![OUTPUT, MUTATION],
+        Action::Export if spec.kind == Some(Kind::Workout) => vec![&["file", "private", "json"]],
+        Action::Export => vec![&["file", "notes", "clear-notes", "json"]],
+        Action::Search => vec![OUTPUT, &["limit"]],
         Action::List => vec![OUTPUT, PAGINATION],
         Action::Events => vec![OUTPUT, PAGINATION, &["since"]],
         Action::History => vec![OUTPUT, &["start", "end"]],
@@ -123,10 +133,12 @@ fn resource_command(env: &Environment, spec: &Spec, args: &[String]) -> Result<S
         Action::Create | Action::Update => vec![OUTPUT, MUTATION, duplicate_flag],
     };
     let parsed = args::parse(rest, &allowed)?;
-    parsed.expect_positionals(
-        usize::from(action.takes_id()),
-        &usage(spec.name, action_name, action.takes_id(), mutating),
-    )?;
+    if !matches!(action, Action::Search | Action::Export) {
+        parsed.expect_positionals(
+            usize::from(action.takes_id()),
+            &usage(spec.name, action_name, action.takes_id(), mutating),
+        )?;
+    }
     let options = OutputOptions::from_args(&parsed)?;
     let id = parsed
         .positionals
@@ -136,8 +148,22 @@ fn resource_command(env: &Environment, spec: &Spec, args: &[String]) -> Result<S
 
     match action {
         Action::List => {
-            Ok(options.render(list::list(env, &parsed, &ListSpec::of(spec), &options)?))
+            let mut list_spec = ListSpec::of(spec);
+            if let Some(id) = parsed.value("exercise") {
+                if id.trim().is_empty() {
+                    return Err(Error::validation("--exercise requires a template ID."));
+                }
+                list_spec
+                    .extra_query
+                    .push(("exercise_template_id", id.into()));
+                list_spec.continuation = vec![format!("--exercise={id}")];
+            }
+            Ok(options.render(list::list(env, &parsed, &list_spec, &options)?))
         }
+        Action::Export => crate::export::run(env, spec, &parsed),
+        Action::Search => list::search(env, &parsed, spec, &options),
+        Action::Delete => mutate::delete(env, &parsed, &spec.record_path(id)?, &options),
+        Action::Image => mutate::image(env, &parsed, spec, &spec.image_path(id)?, &options),
         Action::Events => events(env, spec, &parsed, &options),
         Action::Count => read::count(&Client::configured(env)?, &options),
         Action::Info => read::view(&Client::configured(env)?, spec, spec.path, &options),

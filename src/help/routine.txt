@@ -1,6 +1,7 @@
 Usage: hevy-axi routine <action> [arguments] [flags]
 
 Actions:
+  export <id>         Build a complete JSON update body (--notes <text> or --clear-notes)
   list                List routines
   view <id>           View one routine with each exercise's planned sets
   create              Create a routine from JSON
@@ -15,3 +16,16 @@ Examples:
   hevy-axi routine view <id>
   hevy-axi routine create --file routine.json --confirm
   hevy-axi routine update <id> --file - --dry-run --full
+
+Export always produces complete JSON. Use an ID for a live read or supply
+--file <path|-> with offline view --full --json output. Inspect the JSON,
+edit only the intended fields and preview update with --dry-run --full.
+--clear-notes sets routine notes to null. Exporting a workout as a routine
+drops RPE. Set notes to a string before creating the new routine.
+
+For a multi-day plan, resolve template IDs with exercise search, create one
+folder, then create each routine with that folder_id. Check saved routines
+before resuming a partial plan. These writes are independent.
+A routine has title, exercises and optionally folder_id and notes (both required
+for updates). Exercises use exercise_template_id, rest_seconds, superset_id,
+pinned_notes and sets. Use rep_range with start and end for planned ranges.

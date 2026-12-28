@@ -21,14 +21,20 @@ const KNOWN: &[(&str, Kind)] = &[
     ("page-size", Kind::Value),
     ("limit", Kind::Value),
     ("all", Kind::Switch),
+    ("exercise", Kind::Value),
     ("since", Kind::Value),
+    ("until", Kind::Value),
+    ("template", Kind::Value),
+    ("templates", Kind::Value),
+    ("private", Kind::Value),
+    ("notes", Kind::Value),
+    ("clear-notes", Kind::Switch),
     ("start", Kind::Value),
     ("end", Kind::Value),
     ("file", Kind::Value),
     ("confirm", Kind::Switch),
     ("dry-run", Kind::Switch),
     ("allow-duplicate", Kind::Switch),
-    ("check", Kind::Switch),
 ];
 
 pub const OUTPUT: &[&str] = &["format", "json", "full", "fields"];

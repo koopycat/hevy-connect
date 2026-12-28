@@ -3,7 +3,7 @@
 //! Safety properties, each covered by tests:
 //! - the API key is only ever sent to the configured base URL, and a redirect
 //!   is blocked before it can carry the key anywhere else;
-//! - only GET is retried; POST and PUT are sent exactly once;
+//! - only GET is retried; mutations are sent exactly once;
 //! - response and error bodies are size-bounded, and the key is redacted from
 //!   anything echoed back in an error.
 
@@ -104,12 +104,36 @@ impl Client {
         self.request(Method::PUT, path, &[], Some(body))
     }
 
+    pub fn delete(&self, path: &str) -> Result<Value> {
+        self.send(Method::DELETE, path, &[], None, "application/json")
+    }
+    pub fn image(&self, path: &str, replace: bool, bytes: &[u8], mime: &str) -> Result<Value> {
+        self.send(
+            if replace { Method::PUT } else { Method::POST },
+            path,
+            &[],
+            Some(bytes),
+            mime,
+        )
+    }
     fn request(
         &self,
         method: Method,
         path: &str,
         query: &[(&str, String)],
         body: Option<&Value>,
+    ) -> Result<Value> {
+        let payload =
+            body.map(|body| serde_json::to_vec(body).expect("a JSON value always serializes"));
+        self.send(method, path, query, payload.as_deref(), "application/json")
+    }
+    fn send(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(&str, String)],
+        payload: Option<&[u8]>,
+        mime: &str,
     ) -> Result<Value> {
         if !path.starts_with("/v1/") {
             return Err(Error::validation(
@@ -121,8 +145,6 @@ impl Client {
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
         }
-        let payload =
-            body.map(|body| serde_json::to_vec(body).expect("a JSON value always serializes"));
 
         let retries = if method == Method::GET {
             self.options.max_read_retries
@@ -131,7 +153,7 @@ impl Client {
         };
         let mut attempt = 0;
         loop {
-            match self.attempt(&method, &url, payload.as_deref()) {
+            match self.attempt(&method, &url, payload, mime) {
                 Ok(value) => return Ok(value),
                 Err(Failure::Fatal(error)) => return Err(error),
                 Err(Failure::Transient { error, .. }) if attempt >= retries => return Err(error),
@@ -152,12 +174,13 @@ impl Client {
         method: &Method,
         url: &Url,
         payload: Option<&[u8]>,
+        mime: &str,
     ) -> std::result::Result<Value, Failure> {
         let builder = ureq::http::Request::builder()
             .method(method)
             .uri(url.as_str())
             .header("accept", "application/json")
-            .header("content-type", "application/json")
+            .header("content-type", mime)
             .header("api-key", &self.api_key);
         let sent = match payload {
             Some(bytes) => builder

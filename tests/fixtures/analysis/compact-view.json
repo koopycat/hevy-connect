@@ -1,0 +1,8 @@
+{
+  "result": {
+    "id": "w9",
+    "title": "Legs",
+    "exercises": [{ "title": "Squat (Barbell)", "exerciseTemplateId": "TPL-D", "setCount": 0, "sets": [] }]
+  },
+  "help": ["hevy-axi workout list"]
+}

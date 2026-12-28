@@ -1,6 +1,8 @@
 Usage: hevy-axi workout <action> [arguments] [flags]
 
 Actions:
+  export <id>         Build a complete JSON update body (--private yes|no)
+  image <id>          Append a picture (--file JPEG/PNG/WebP or -, max 3 media)
   list                List workouts
   count               Return the exact workout count
   events              List workout update/delete events
@@ -20,3 +22,14 @@ Examples:
   hevy-axi workout view <id> --full
   hevy-axi workout create --file workout.json --dry-run
   hevy-axi workout update <id> --file - --confirm
+
+Export always produces complete JSON. Use an ID for a live read or supply
+--file <path|-> with offline view --full --json output. Inspect the JSON,
+edit only the intended fields and preview update with --dry-run --full.
+
+To repeat a session, export it, update the times and review privacy before
+workout create. Check workout events --since <ISO> for updates and deletions.
+Write title, start_time, end_time and exercises. For updates also supply
+description and is_private. Keep exercise_template_id, superset_id, pinned_notes
+and sets. Each set has a type (warmup, normal, failure, dropset). Use weight_kg,
+reps, distance_meters, duration_seconds, custom_metric and rpe as applicable.

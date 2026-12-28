@@ -16,6 +16,7 @@ use serde_json::Value;
 pub struct Recorded {
     pub method: String,
     pub target: String,
+    pub bytes: Vec<u8>,
     pub body: String,
     pub headers: HashMap<String, String>,
 }
@@ -72,8 +73,12 @@ impl Mock {
             let (server, requests) = (server.clone(), requests.clone());
             std::thread::spawn(move || {
                 for mut request in server.incoming_requests() {
-                    let mut body = String::new();
-                    request.as_reader().read_to_string(&mut body).ok();
+                    let mut bytes = Vec::new();
+                    request
+                        .as_reader()
+                        .read_to_end(&mut bytes)
+                        .expect("read request");
+                    let body = String::from_utf8_lossy(&bytes).into_owned();
                     let headers = request
                         .headers()
                         .iter()
@@ -88,6 +93,7 @@ impl Mock {
                         method: request.method().to_string(),
                         target: request.url().to_owned(),
                         body,
+                        bytes,
                         headers,
                     };
                     let reply = handler(&recorded);

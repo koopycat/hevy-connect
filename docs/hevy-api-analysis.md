@@ -6,20 +6,20 @@
 
 **Facts**
 
-- The API source is Hevy's official Swagger UI at [https://api.hevyapp.com/docs/](https://api.hevyapp.com/docs/). The research capture is dated **2026-10-31** (first captured 2026-10-07 from `.research/20261007-105219`; this is the capture date, not an asserted publication date).
-- [`hevy-openapi.json`](hevy-openapi.json) is the committed copy of that capture: an OpenAPI **3.0.0** document titled “Hevy Public API Docs,” with API version **0.0.1**. It contains 14 paths, 22 operations, and 28 named schemas. SHA-256: `919606c22a625bd646cc26e41824dc3341399e4d99e4eff3818b0e79cc18e42f`. It is Hevy's document, kept for reference; the repository's MIT license does not cover it.
-- Swagger UI serves the contract embedded in `https://api.hevyapp.com/docs/swagger-ui-init.js`. The committed JSON is a verbatim excerpt of that script, which adds only Swagger UI initialization; it does not reveal another API version, server URL, auth scheme, or rate limit. On 2026-10-07 the live script was byte-identical to the capture. On 2026-10-31 the live contract had added one property: `is_pro` (boolean) in `UserInfo.properties`. No paths, operations, or required fields changed.
+- The source is the [Hevy developer portal](https://developers.hevy.com/docs). The capture date is **2026-12-27**.
+- [`hevy-openapi.json`](hevy-openapi.json) is the committed copy of that capture: an OpenAPI **3.0.0** document titled “Hevy Public API Docs,” with API version **0.0.1**. It contains 18 paths, 28 operations, and 34 named schemas. SHA-256: `a1e560a1e2626b74eb0cd633289e79056596f874df957b5b7826148d96c886e3`. It is Hevy's document, kept for reference; the repository's MIT license does not cover it.
+- The portal now publishes [the JSON document](https://developers.hevy.com/openapi.json) directly. The former Swagger initialization script returned HTTP 404. The October snapshot had 14 paths and 22 operations.
 - The AXI source is the official [https://axi.md/](https://axi.md/) page captured as `.research/20261007-105219/pages/axi.md`.
-- The Hevy description explicitly says the public API is just beginning rollout, may change structure completely, and may be abandoned. It says access is currently limited to Hevy Pro users.
-- The contract has no `servers` entry and no changelog or stability policy. A `/v1` path prefix does not override the explicit `0.0.1` and instability warning.
+- Personal API keys require Hevy Pro. The previous rollout description no longer appears in `info`.
+- The contract now declares a server and global security schemes. The published API version remains 0.0.1.
 
 **Decision**
 
 Treat this as an unstable, version-pinned adapter boundary. Default to the official HTTPS host and honor `HEVY_API_BASE_URL` only as an explicit, trusted override because the key is sent there. Retain tolerant wire decoders, keep Hevy-specific shapes behind internal domain types, and re-check the live contract before release.
 
-## Complete operation inventory (22)
+## Complete operation inventory (28)
 
-All paths below are relative because the OpenAPI document does not declare `servers`.
+Paths are relative to the documented server `https://api.hevyapp.com`.
 
 ### Workouts (6)
 
@@ -78,28 +78,46 @@ All paths below are relative because the OpenAPI document does not declare `serv
 | `GET /v1/body_measurements/{date}` | Fetch by `YYYY-MM-DD`                         | `200 BodyMeasurement` (unwrapped)                              | `404 {error}`                                    |
 | `PUT /v1/body_measurements/{date}` | Fully overwrite measurement values for a date | `200` with no response schema                                  | `400 {error}`, `404 {error}`                     |
 
-No delete operation is exposed. Workout deletion can nevertheless appear in the event feed, presumably when deletion occurs elsewhere in Hevy.
+### Pinned notes (4)
+
+| Operation | Purpose | Success | Failures |
+| --- | --- | --- | --- |
+| `GET /v1/pinned_notes` | Oldest first, optional `exercise_template_id` | `200 {page,page_count,pinned_notes}` | 400 |
+| `POST /v1/pinned_notes` | Pin a note to a template | `201 PinnedNote` | 400 |
+| `PUT /v1/pinned_notes/{noteId}` | Replace content | `200 PinnedNote` | 400, 404 |
+| `DELETE /v1/pinned_notes/{noteId}` | Remove a note | 204 without a body | 404 |
+
+Both writes with a body wrap the fields in `pinned_note`. Creation requires `exercise_template_id` and `content`. Update requires only `content` (1–10,000 characters). The template note is distinct from the ordered `pinned_notes` on individual workout and routine exercises. Those arrays take precedence over deprecated exercise `notes`. On replacement an empty array clears the exercise notes.
+
+### Images (2)
+
+| Operation | Purpose | Success | Failures |
+| --- | --- | --- | --- |
+| `POST /v1/workouts/{workoutId}/images` | Append one image, up to three media items total | `201 Workout` | 400, 404, 413, 415 |
+| `PUT /v1/body_measurements/{date}/image` | Replace an existing entry's progress picture | `200 BodyMeasurement` | 400, 404, 413, 415 |
+
+Send raw JPEG, PNG or WebP up to 10 MB and 50 megapixels. Hevy converts to JPEG and fits workout images within 800×800 and measurement pictures within 900×1200. Reads expose ordered `Workout.media` and nullable read-only `BodyMeasurement.picture_url`. The latter is excluded from metric replacement bodies. Other unknown measurement fields still block the write.
 
 ## Authentication, transport, pagination, and rate etiquette
 
 ### Contract facts
 
-- Every operation requires an `api-key` request header. Each operation repeats an inline string schema with `format: uuid`; there is no OpenAPI `securitySchemes` declaration and no global `security` requirement.
-- The description directs Pro users to obtain a key in Hevy's web settings. The spec does not document key scopes, rotation, expiry, auth failure status/body, or whether access can be delegated.
-- JSON request bodies use `application/json`. The spec does not describe other media types.
-- The five ordinary paged collections and workout events use one-based `page` (default 1) plus camel-case `pageSize`. Maximum/default size is 10 for workouts, events, routines, routine folders, and body measurements. Exercise templates default to and allow 100.
+- Global security permits the `api-key` header or OAuth bearer authentication. The CLI uses personal API keys.
+- The [developer portal](https://developers.hevy.com/api-key) also configures workout webhooks. They are outside the 28 operations.
+- Structured writes use `application/json`. Image uploads use `image/jpeg`, `image/png` or `image/webp`.
+- The six ordinary paged collections and workout events use one-based `page` (default 1) plus camel-case `pageSize`. Maximum/default size is 10 for workouts, events, routines, routine folders, and body measurements. Exercise templates and pinned notes default to and allow 100.
 - Paged successes use snake-case `page_count`; they do not include item totals, next links, cursors, or snapshot tokens. Only workouts have a separate total-count operation.
 - Exercise history is date-filterable but unpaginated. `GET /workouts/events` has a `since` string defaulting to the Unix epoch, is newest-first, and is intended for incremental cache maintenance.
-- There is no numeric rate limit, `429` response, rate-limit header, or `Retry-After` behavior documented. The only explicit etiquette is: scheduled hourly/daily updates should **not** run exactly at `xx:00`; choose a random minute.
+- [Published limits](https://developers.hevy.com/rate-limits) include 1,000 requests per IP per five minutes. Per account, five-minute limits include 40 routine creates, 20 routine updates, 20 folder creates and 100 note creates. Each image endpoint allows 100 uploads per 24 hours. Workout creation allows 1,000 per 24 hours. An exhausted window yields HTTP 429 with an empty body and no `Retry-After`.
 
 ### Client decisions
 
 - Load the key only from a secret-capable environment/config provider. Never accept it as a positional CLI argument, print it, persist it in logs/fixtures, place it in URLs, or include it in structured errors. Redact the `api-key` header centrally.
-- Require HTTPS and make the base URL explicit/configurable because `servers` is absent. Do not follow cross-origin redirects while retaining the key.
+- Require HTTPS outside loopback tests and block all redirects. The CLI never loads a host from a downloaded document.
 - Validate `page >= 1`; clamp/reject `pageSize` above the resource maximum rather than relying on the server. Stop when `page >= page_count`, not when a page happens to be short. Represent an empty result explicitly.
 - Bound all automatic pagination by both pages and records. Return truncation metadata and a continuation command instead of silently returning a partial collection.
 - A changing, newest-first page feed can shift while pages are read. For event sync, overlap the previous watermark, deduplicate by stable event content (event type, entity ID, and `updated_at`/`deleted_at` where available), finish all reported pages before advancing the watermark, and periodically reconcile against workout count/full reads. The contract does not define whether `since` is inclusive, so never assume an exact boundary is lossless.
-- Add jitter to scheduled syncs well away from the top of the hour. Keep concurrency low, cache templates/folders, coalesce duplicate reads, and honor `Retry-After` if the server supplies it even though it is undocumented.
+- Keep concurrency low and share one live template scan across search queries. No response cache is used.
 
 ## Exact wire-shape quirks
 
@@ -148,14 +166,14 @@ Decode each operation at its documented boundary, then normalize internally. Tre
 12. Routine-folder creation changes the index of every existing folder. Treat folder index as mutable presentation order, never identity.
 13. `GET /routines/{routineId}` documents a `400 “Invalid request body”` despite having no body and does not document `404`; workout update omits `404`; status coverage is not systematic.
 14. Exercise history has no pagination or maximum range documented, making an unbounded all-time request potentially large.
-15. The spec defines no ETags, revision numbers, conditional headers, idempotency keys, bulk operations, deletes, webhooks, or optimistic-concurrency mechanism.
+15. The spec defines no ETags, revision numbers, conditional headers, idempotency keys, bulk operations, or optimistic-concurrency mechanism.
 
 ## Safe client behavior
 
 ### Reads (decisions)
 
 - Default to read-only commands. Validate IDs and dates locally, URL-encode path components, send UTC RFC 3339 date-times, and retain the original date semantics for `YYYY-MM-DD` measurements.
-- Page lazily and deterministically; expose page metadata. Use the 100-item maximum for templates and at most 10 elsewhere, but allow lower caller limits.
+- Page lazily and deterministically; expose page metadata. Use the 100-item maximum for templates and pinned notes and at most 10 elsewhere, but allow lower caller limits.
 - Do not cache API responses by default because workouts and body measurements are sensitive. Consumers that explicitly persist data should use workout events only as a delta hint and periodically reconcile fully because the feed has no cursor/snapshot guarantee.
 - Exercise history is unpaginated. Compact output is capped and reports omissions; use `--start`/`--end` to bound the server response and `--full` only when the complete history is intentionally required.
 - Distinguish `not_found`, `validation`, `auth`, `forbidden_or_limit`, `conflict`, `rate_limited`, `server`, `network`, and `protocol` failures even when the upstream body is empty. Preserve status and a redacted request ID/header if available.
@@ -173,7 +191,7 @@ Decode each operation at its documented boundary, then normalize internally. Tre
 
 - Retry GET on transport failures, `408`, `429`, and transient `5xx` with capped exponential backoff and full jitter; honor `Retry-After`; cap attempts and total elapsed time.
 - Do not retry ordinary `4xx`. A `403` on create can mean an account limit, not transient authorization. Surface body text only after sanitization.
-- Never automatically retry POST after bytes may have reached the server. Retry PUT only under the read-back rule above. Do not retry schema/protocol errors.
+- Never retry POST, PUT or DELETE automatically. Inspect current state after an ambiguous failure.
 - Keep retries observable through attempt counts and final structured errors, but never log headers or sensitive response content.
 
 ## Mapping AXI principles to this API
@@ -187,16 +205,16 @@ The first clause in each row is an **AXI fact** from the official source; the se
 | 3. Content truncation               | Truncate notes/descriptions and large exercise/set lists with exact omitted counts and a `--full` escape hatch.                                                                                          |
 | 4. Pre-computed aggregates          | Include `shown`, `page`, `pageCount`, and available total. Use `/workouts/count`; compute concise set/exercise summaries locally without extra API calls.                                                |
 | 5. Definitive empty states          | Emit typed arrays with `count: 0` and the applied filters, never blank stdout.                                                                                                                           |
-| 6. Structured errors and exit codes | Emit redacted structured errors on stdout; logs on stderr; exit 0/1 and 2 for usage. Reconcile ambiguous writes rather than pretending unsafe POSTs are idempotent.                                      |
+| 6. Structured errors and exit codes | Emit redacted structured errors on stdout and leave stderr empty. Exit 0 on success, 1 on runtime failure and 2 for usage or unsafe local configuration.                                      |
 | 7. Ambient context                  | The home view surfaces only local configuration status, makes no API call, and never exposes keys or account, health, or workout details, so a user-owned SessionStart hook can run it safely. The CLI installs no hooks.    |
-| 8. Content first                    | No-args shows a privacy-safe home view: executable, profile alias, auth availability, mode, and suggested read commands—not help alone and not personal records.                                         |
+| 8. Content first                    | With no arguments, show the executable, configuration status, credential source when configured and suggested next commands.                                         |
 | 9. Contextual disclosure            | Append concrete next commands carrying safe filters/profile flags, while leaving IDs as placeholders unless returned by the current result. Suggest `view`, pagination, sync, or dry-run as appropriate. |
 | 10. Consistent help                 | Every command supports concise `--help`; unknown commands/flags fail loudly rather than silently widening a query.                                                                                       |
 
-Additional design consequences: combine action and observation (`create` returns normalized created identity, `update` returns a verified diff), support shell filtering without leaking secrets, and keep default output bounded. Because Hevy data can be sensitive, privacy and write safety take priority where a literal “live data” home view would conflict with AXI's content-first guidance.
+Exercise creation reports the returned ID when available. Measurement updates report changed fields from the pre-write comparison. Read the record again to verify a write. Because Hevy data can be sensitive, privacy and write safety take priority where a literal “live data” home view would conflict with AXI's content-first guidance.
 
 ## Bottom line
 
-**Fact:** the captured API is useful but explicitly experimental: 22 operations cover reads plus a small set of creates/updates, with low page limits, inconsistent envelopes, incomplete OpenAPI typing, no formal rate contract, no concurrency controls, and no general idempotency support.
+**Fact** The captured contract covers 28 operations. It has low page limits, inconsistent envelopes, incomplete typing, no concurrency controls and no general idempotency support.
 
 **Decision:** build a conservative adapter: read-first, bounded, jittered, secret-safe, tolerant on input, strict before writes, explicit about replacement semantics, and reconciliation-driven after ambiguous failures. The AXI layer should hide wire inconsistency without hiding uncertainty or destructive consequences.

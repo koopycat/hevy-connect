@@ -3,7 +3,10 @@ use crate::resource::RESOURCES;
 
 #[test]
 fn every_command_has_a_page_with_no_unresolved_blocks() {
-    let commands = RESOURCES.iter().map(|spec| spec.name).chain(["setup"]);
+    let commands = RESOURCES
+        .iter()
+        .map(|spec| spec.name)
+        .chain(["setup", "stats"]);
     for name in commands {
         let help = command(name).unwrap_or_else(|| panic!("no help for {name}"));
         assert!(help.starts_with("Usage: hevy-axi "), "{name}");

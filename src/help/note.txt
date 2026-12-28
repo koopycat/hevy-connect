@@ -1,0 +1,17 @@
+Usage: hevy-axi note <action> [arguments] [flags]
+
+Actions:
+  list                List pinned exercise notes, oldest first (up to 100 per page)
+  create              Supply exercise_template_id and content in JSON
+  update <id>         Supply only content in JSON (1 to 10000 characters)
+  delete <id>         Remove a note with --confirm or preview with --dry-run (no file)
+
+  --exercise <id>     Filter list by exercise template ID
+{{PAGINATION}}
+{{COMMON}}
+{{MUTATION}}
+
+Examples:
+  hevy-axi note list --exercise <id> --all
+  hevy-axi note create --file note.json --dry-run
+  hevy-axi note delete <id> --dry-run

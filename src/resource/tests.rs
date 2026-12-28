@@ -51,10 +51,15 @@ fn resources_match_the_committed_openapi_capture() {
     for spec in &RESOURCES {
         for action in spec.actions {
             let (method, path) = match action {
-                Action::List | Action::Info => ("get", spec.path.to_owned()),
+                Action::Delete => ("delete", format!("{}/{{}}", spec.path)),
+                Action::Image if spec.is_measurement() => {
+                    ("put", format!("{}/{{}}/image", spec.path))
+                }
+                Action::Image => ("post", format!("{}/{{}}/images", spec.path)),
+                Action::Search | Action::List | Action::Info => ("get", spec.path.to_owned()),
                 Action::Count => ("get", format!("{}/count", spec.path)),
                 Action::Events => ("get", format!("{}/events", spec.path)),
-                Action::View => ("get", format!("{}/{{}}", spec.path)),
+                Action::View | Action::Export => ("get", format!("{}/{{}}", spec.path)),
                 Action::History => ("get", "/v1/exercise_history/{}".to_owned()),
                 Action::Create => ("post", spec.path.to_owned()),
                 Action::Update => ("put", format!("{}/{{}}", spec.path)),

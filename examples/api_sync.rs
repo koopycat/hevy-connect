@@ -1,9 +1,4 @@
-//! Refreshes `docs/hevy-openapi.json` from Hevy's public Swagger UI.
-//!
-//! The spec is embedded in `swagger-ui-init.js` as the `swaggerDoc` object.
-//! This tool copies that object byte-for-byte, so the committed file stays a
-//! verbatim capture. Only the public script is requested; no API key is sent.
-//!
+//! Capture the public OpenAPI JSON verbatim without sending credentials.
 //! ```text
 //! cargo run --example api-sync            write the capture if it changed
 //! cargo run --example api-sync -- --check report drift; exit 1 if changed, write nothing
@@ -18,62 +13,27 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-const SOURCE_URL: &str = "https://api.hevyapp.com/docs/swagger-ui-init.js";
-const MARKER: &str = "\"swaggerDoc\": ";
-// The live script is about 90 KB today. The cap stops a runaway response from
-// exhausting memory before the job timeout would.
-const MAX_SCRIPT_BYTES: u64 = 4 * 1024 * 1024;
+const SOURCE_URL: &str = "https://developers.hevy.com/openapi.json";
+const MAX_SPEC_BYTES: u64 = 4 * 1024 * 1024;
 
 fn capture_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/hevy-openapi.json")
 }
 
-/// Index of the brace closing the object that opens at `open`, skipping strings.
-fn matching_brace(source: &str, open: usize) -> Option<usize> {
-    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
-    for (index, byte) in source.bytes().enumerate().skip(open) {
-        match (in_string, byte) {
-            (true, _) if escaped => escaped = false,
-            (true, b'\\') => escaped = true,
-            (true, b'"') => in_string = false,
-            (true, _) => {}
-            (false, b'"') => in_string = true,
-            (false, b'{') => depth += 1,
-            (false, b'}') => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(index);
-                }
-            }
-            (false, _) => {}
-        }
-    }
-    None
-}
-
-/// The `swaggerDoc` object text exactly as the script embeds it.
-fn extract_swagger_doc(script: &str) -> Result<&str, String> {
-    let first = script
-        .find(MARKER)
-        .ok_or("swaggerDoc not found in the Swagger UI init script.")?;
-    if script[first + 1..].contains(MARKER) {
-        return Err("swaggerDoc appears more than once; refusing to guess.".into());
-    }
-    let start = first + MARKER.len();
-    if !script[start..].starts_with('{') {
-        return Err("swaggerDoc is not an object literal.".into());
-    }
-    let end = matching_brace(script, start).ok_or("Unbalanced braces in swaggerDoc object.")?;
-    let text = &script[start..=end];
+fn validate(text: &str) -> Result<(), String> {
     let spec: Value =
-        serde_json::from_str(text).map_err(|error| format!("swaggerDoc is not JSON: {error}"))?;
-    if !spec["openapi"].is_string() || !spec["paths"].is_object() {
-        return Err("swaggerDoc is not an OpenAPI document.".into());
+        serde_json::from_str(text).map_err(|error| format!("Invalid JSON: {error}"))?;
+    if !spec["openapi"].is_string()
+        || !spec["paths"]
+            .as_object()
+            .is_some_and(|paths| paths.contains_key("/v1/workouts"))
+    {
+        return Err("Expected a Hevy OpenAPI document.".into());
     }
-    Ok(text)
+    Ok(())
 }
 
-fn fetch_live_script() -> Result<String, String> {
+fn fetch_live_spec() -> Result<String, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .max_redirects(0)
@@ -87,14 +47,14 @@ fn fetch_live_script() -> Result<String, String> {
     response
         .body_mut()
         .with_config()
-        .limit(MAX_SCRIPT_BYTES)
+        .limit(MAX_SPEC_BYTES)
         .read_to_string()
         .map_err(|error| format!("Reading {SOURCE_URL} failed: {error}."))
 }
 
 fn run(check_only: bool) -> Result<bool, String> {
-    let script = fetch_live_script()?;
-    let live = extract_swagger_doc(&script)?;
+    let live = fetch_live_spec()?;
+    validate(&live)?;
     let path = capture_path();
     let committed = std::fs::read_to_string(&path)
         .map_err(|error| format!("Reading {}: {error}.", path.display()))?;
@@ -105,7 +65,7 @@ fn run(check_only: bool) -> Result<bool, String> {
     }
     println!("The live contract differs from the committed capture.");
     if check_only {
-        eprintln!(
+        println!(
             "Run `just api-sync` to adopt the change, review it with `git diff docs`, then run `just check`."
         );
         return Ok(false);
@@ -124,66 +84,12 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(message) => {
-            eprintln!("{message}");
+            println!("{message}");
             ExitCode::FAILURE
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn committed() -> String {
-        std::fs::read_to_string(capture_path()).unwrap()
-    }
-
-    fn embed(spec: &str) -> String {
-        format!(
-            "window.onload = function() {{\n  var options = {{\n  \"swaggerDoc\": {spec},\n  \"dom_id\": \"#swagger-ui\" }};\n}};"
-        )
-    }
-
-    #[test]
-    fn extracts_the_committed_capture_byte_for_byte() {
-        let spec = committed();
-        let script = embed(&spec);
-        assert_eq!(extract_swagger_doc(&script).unwrap(), spec);
-    }
-
-    #[test]
-    fn does_not_stop_at_braces_or_quotes_inside_string_values() {
-        let spec = serde_json::json!({ "openapi": "3.0.0", "info": { "description": "a } brace { and \"quotes\" \\ backslash" }, "paths": {} }).to_string();
-        assert_eq!(extract_swagger_doc(&embed(&spec)).unwrap(), spec);
-    }
-
-    #[test]
-    fn refuses_anything_it_cannot_be_sure_of() {
-        let spec = committed();
-        assert!(
-            extract_swagger_doc("var nothing = 1;")
-                .unwrap_err()
-                .contains("not found")
-        );
-        assert!(
-            extract_swagger_doc(&(embed(&spec) + &embed(&spec)))
-                .unwrap_err()
-                .contains("more than once")
-        );
-        assert!(
-            extract_swagger_doc(&embed("{\"paths\": {}}"))
-                .unwrap_err()
-                .contains("not an OpenAPI document")
-        );
-        assert!(
-            extract_swagger_doc("\"swaggerDoc\": [1]")
-                .unwrap_err()
-                .contains("not an object literal")
-        );
-        assert!(
-            extract_swagger_doc("\"swaggerDoc\": {\"a\": 1")
-                .unwrap_err()
-                .contains("Unbalanced")
-        );
-    }
-}
+#[path = "api_sync/tests.rs"]
+mod tests;

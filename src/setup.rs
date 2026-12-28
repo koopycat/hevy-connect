@@ -44,7 +44,7 @@ pub fn run(
             )))
         }
     };
-    let result = match action {
+    match action {
         "status" => {
             if parsed.switch("confirm") {
                 return Err(Error::validation("setup status does not accept --confirm."));
@@ -55,30 +55,33 @@ pub fn run(
             } else {
                 json!([SETUP_KEY_COMMAND])
             };
-            json!({
+            options.render_projected(json!({
                 "configured": config.api_key.is_some(),
                 "credentialSource": config.credential_category(),
                 "baseUrl": config.base_url.as_str(),
                 "help": help,
-            })
+            }))
         }
         "key" => {
             require_confirm()?;
+            let output = options
+                .prepare_write(|field| matches!(field, "status" | "credentialSource" | "help"))?;
             let input = read_stdin()?;
             let key = clean_key(&input);
             if key.is_empty() {
                 return Err(Error::validation("No API key was provided on stdin."));
             }
             let status = config::store_api_key(env, key)?;
-            json!({ "status": status, "credentialSource": "global", "help": ["hevy-axi setup status", "hevy-axi user info"] })
+            Ok(output.render(json!({ "status": status, "credentialSource": "global", "help": ["hevy-axi setup status", "hevy-axi user info"] })))
         }
         "remove-key" => {
             require_confirm()?;
-            json!({ "status": config::remove_stored_api_key(env)?, "credentialSource": "global" })
+            let output =
+                options.prepare_write(|field| matches!(field, "status" | "credentialSource"))?;
+            Ok(output.render(json!({ "status": config::remove_stored_api_key(env)?, "credentialSource": "global" })))
         }
-        other => return Err(Error::validation(format!("Unknown setup action: {other}."))),
-    };
-    options.render_projected(result)
+        other => Err(Error::validation(format!("Unknown setup action: {other}."))),
+    }
 }
 
 #[cfg(test)]

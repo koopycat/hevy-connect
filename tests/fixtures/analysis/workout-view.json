@@ -1,0 +1,33 @@
+{
+  "id": "w9",
+  "title": "Legs",
+  "routine_id": "r9",
+  "description": "Synthetic fixture",
+  "start_time": "2026-09-20T08:00:00Z",
+  "end_time": "2026-09-20T09:10:00Z",
+  "updated_at": "2026-09-20T09:15:00Z",
+  "created_at": "2026-09-20T09:15:00Z",
+  "exercises": [
+    {
+      "index": 1,
+      "title": "Leg Curl (Machine)",
+      "notes": null,
+      "exercise_template_id": "TPL-E",
+      "superset_id": 0,
+      "sets": [
+        { "index": 0, "type": "normal", "weight_kg": 45, "reps": 12, "distance_meters": null, "duration_seconds": null, "rpe": null, "custom_metric": null }
+      ]
+    },
+    {
+      "index": 0,
+      "title": "Squat (Barbell)",
+      "notes": "Belt on top sets",
+      "exercise_template_id": "TPL-D",
+      "superset_id": null,
+      "sets": [
+        { "index": 1, "type": "normal", "weight_kg": 120, "reps": 5, "distance_meters": null, "duration_seconds": null, "rpe": 8, "custom_metric": null },
+        { "index": 0, "type": "warmup", "weight_kg": 60, "reps": 8, "distance_meters": null, "duration_seconds": null, "rpe": null, "custom_metric": null }
+      ]
+    }
+  ]
+}

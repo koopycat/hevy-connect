@@ -15,6 +15,8 @@ fn page(command: &str) -> Option<&'static str> {
         "exercise" => include_str!("help/exercise.txt"),
         "folder" => include_str!("help/folder.txt"),
         "measurement" => include_str!("help/measurement.txt"),
+        "note" => include_str!("help/note.txt"),
+        "stats" => include_str!("help/stats.txt"),
         "setup" => include_str!("help/setup.txt"),
         _ => return None,
     })

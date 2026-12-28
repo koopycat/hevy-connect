@@ -56,10 +56,17 @@ pub enum Kind {
     Exercise,
     Folder,
     Measurement,
+    Note,
     Event,
     History,
 }
 
+const NOTE: [Field; 4] = [
+    key("id", "id"),
+    key("exerciseTemplateId", "exercise_template_id"),
+    key("content", "content"),
+    key("createdAt", "created_at"),
+];
 impl Kind {
     fn fields(self) -> &'static [Field] {
         match self {
@@ -67,6 +74,7 @@ impl Kind {
             Self::Routine => &ROUTINE,
             Self::Exercise => &EXERCISE,
             Self::Folder => &FOLDER,
+            Self::Note => &NOTE,
             Self::Measurement => &MEASUREMENT,
             Self::Event => &EVENT,
             Self::History => &HISTORY,
@@ -80,6 +88,7 @@ impl Kind {
             Self::Routine => "routine",
             Self::Exercise => "exercise template",
             Self::Folder => "routine folder",
+            Self::Note => "pinned note",
             Self::Measurement => "body measurement",
             Self::Event => "workout event",
             Self::History => "exercise history entry",
@@ -99,6 +108,7 @@ impl Kind {
             Self::History => &["workoutId", "workoutStartTime", "weightKg", "reps"],
             Self::Routine => &["id", "title", "folderId", "exerciseCount"],
             Self::Folder => &["id", "index", "title"],
+            Self::Note => &["id", "exerciseTemplateId", "content"],
             Self::Measurement => &["date", "weightKg", "fatPercent", "waist"],
             Self::Event => &["type", "id", "time", "title"],
         }

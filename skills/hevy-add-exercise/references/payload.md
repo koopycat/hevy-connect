@@ -2,7 +2,7 @@
 
 Die Quelle ist der im Repository gespeicherte offizielle
 [OpenAPI-Contract](../../../docs/hevy-openapi.json). Prüfe bei Abweichungen den
-[aktuellen offiziellen Contract](https://api.hevyapp.com/docs/swagger-ui-init.js),
+[aktuellen offiziellen Contract](https://developers.hevy.com/openapi.json),
 ohne den Repo-Snapshot von Hand zu ändern.
 
 ## Fünf Erstellungsfelder
