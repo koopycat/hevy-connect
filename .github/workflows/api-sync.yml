@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   # Fails when Hevy's live OpenAPI document differs from the committed capture.
-  # The failed run is the alert: adopt the change locally with `just api-sync`.
+  # If drift is reported, adopt the change locally with `just api-sync`.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -22,4 +22,6 @@ jobs:
 
       - uses: ./.github/actions/setup-rust
 
-      - run: just api-sync-check
+      # Same check as `just api-sync-check`, without installing just on the runner.
+      - name: Check for OpenAPI drift
+        run: cargo run --locked --example api-sync -- --check
