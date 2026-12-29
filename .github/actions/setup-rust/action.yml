@@ -1,5 +1,5 @@
 name: Set up Rust
-description: Rust toolchain and just.
+description: Install the Rust toolchain.
 
 runs:
   using: composite
@@ -9,5 +9,3 @@ runs:
       with:
         toolchain: "1.100"
         components: clippy, rustfmt
-
-    - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
