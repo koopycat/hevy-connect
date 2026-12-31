@@ -7,5 +7,5 @@ runs:
     # A stable release at or above rust-version in Cargo.toml.
     - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       with:
-        toolchain: "1.100"
+        toolchain: "1.101"
         components: clippy, rustfmt
